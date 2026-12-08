@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TikTok Follow Animation Generator — SkunkPlatform</title>
+  <title>TikTok Follow Animation — SkunkPlatform</title>
   <script src="https://cdn--skunkplatform.netlify.app/finescripts/sp72.js"></script>
   <style>
     :root {
@@ -30,6 +30,25 @@
       align-items: center;
       padding: 32px 16px;
     }
+
+    body.embed-mode {
+      background: transparent;
+      min-height: 100vh;
+      padding: 0;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .embed-stage {
+      display: none;
+      width: 100vw;
+      height: 100vh;
+      align-items: center;
+      justify-content: center;
+    }
+
+    body.embed-mode .container { display: none; }
+    body.embed-mode .embed-stage { display: flex; }
 
     .container {
       width: 100%;
@@ -188,6 +207,8 @@
 </head>
 <body>
 
+  <div class="embed-stage" id="embedStage"></div>
+
   <div class="container">
     <!-- Configuration Panel -->
     <div class="card">
@@ -232,7 +253,7 @@
 
       <label id="verifiedWrap" class="checkbox-row">
         <input type="checkbox" id="verified" checked />
-        Verified Badge (<code>tt/follow.html</code> MP4 Generator)
+        Verified Badge (MP4 Generator)
       </label>
 
       <div class="btn-group">
@@ -241,7 +262,7 @@
       </div>
 
       <div class="output-box">
-        <label>TikTok Live Studio Webview (<code>tt/live-follow.html</code>)</label>
+        <label>TikTok Live Studio Webview (<code>tiktok-follow.html</code>)</label>
         <div class="url-row">
           <input type="text" id="liveUrlOut" readonly />
           <button type="button" class="secondary" onclick="copyField('liveUrlOut')">Copy</button>
@@ -249,7 +270,7 @@
       </div>
 
       <div class="output-box">
-        <label>MP4 Generator Embed (<code>tt/follow.html</code>)</label>
+        <label>MP4 Generator Embed (<code>tiktok-follow.html</code>)</label>
         <div class="url-row">
           <input type="text" id="followUrlOut" readonly />
           <button type="button" class="secondary" onclick="copyField('followUrlOut')">Copy</button>
@@ -264,7 +285,7 @@
         <p class="sub" id="modeSubtitle">Mode: Widget — Full follow banner animation</p>
       </div>
 
-      <div class="preview-stage">
+      <div class="preview-stage" id="previewStage">
         <canvas id="animCanvas" width="720" height="240"></canvas>
       </div>
 
@@ -280,7 +301,7 @@
   </div>
 
   <script>
-    const BASE_HOST = "https://skunkplatform.github.io/embed/tt";
+    const EMBED_URL = "https://skunkplatform.github.io/embed/tiktok-follow.html";
     const modeSelect = document.getElementById("modeSelect");
     const iconStyleSelect = document.getElementById("iconStyleSelect");
     const iconStyleWrap = document.getElementById("iconStyleWrap");
@@ -296,6 +317,8 @@
     const followUrlOut = document.getElementById("followUrlOut");
     const b64Out = document.getElementById("b64Out");
     const btnDownload = document.getElementById("btnDownload");
+    const previewStage = document.getElementById("previewStage");
+    const embedStage = document.getElementById("embedStage");
     const canvas = document.getElementById("animCanvas");
     const ctx = canvas.getContext("2d");
 
@@ -303,14 +326,12 @@
     avatarImg.crossOrigin = "anonymous";
     let avatarLoaded = false;
     let lastVideoBlobUrl = null;
+    let isEmbedView = false;
 
-    // Default clean dark silhouette avatar matching TikTok follow icon style
     const DEFAULT_AVATAR = "data:image/svg+xml;utf8," + encodeURIComponent(
       `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">
         <rect width="200" height="200" fill="#1e1e1e"/>
-        <path d="M100 44c-16 0-26 14-26 32 0 15 8 27 19 31" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round"/>
-        <path d="M100 44c16 0 26 14 26 32 0 13-6 23-14 28" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round"/>
-        <path d="M52 152c12-22 30-32 48-32s36 10 48 32" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round"/>
+        <path d="M100 44c-16 0-26 14-26 32 0 15 8 27 19 31M100 44c16 0 26 14 26 32 0 13-6 23-14 28M52 152c12-22 30-32 48-32s36 10 48 32" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round"/>
       </svg>`
     );
 
@@ -333,20 +354,34 @@
       return btoa(unescape(encodeURIComponent(raw)));
     }
 
+    function decodeSP72(str) {
+      if (window.sp72 && typeof window.sp72.decode === "function") {
+        return window.sp72.decode(str);
+      }
+      return decodeURIComponent(escape(atob(str)));
+    }
+
+    function applyCanvasSize() {
+      if (modeSelect.value === "icon") {
+        canvas.width = 280;
+        canvas.height = 280;
+      } else {
+        canvas.width = 720;
+        canvas.height = 240;
+      }
+    }
+
     function syncModeUI() {
       const isIcon = modeSelect.value === "icon";
       iconStyleWrap.classList.toggle("hidden", !isIcon);
       usernameWrap.classList.toggle("hidden", isIcon);
       verifiedWrap.classList.toggle("hidden", isIcon);
 
+      applyCanvasSize();
       if (isIcon) {
-        canvas.width = 280;
-        canvas.height = 280;
         const styleName = iconStyleSelect.value === "live" ? "LIVE (Pink Border)" : "Normal";
         modeSubtitle.textContent = `Mode: Icon Follow — ${styleName}`;
       } else {
-        canvas.width = 720;
-        canvas.height = 240;
         modeSubtitle.textContent = "Mode: Widget — Full follow banner animation";
       }
 
@@ -363,15 +398,15 @@
 
       // 1. Live Studio Webview payload (username and icon + mode)
       const liveData = mode === "icon"
-        ? { mode: "icon", iconStyle, icon }
-        : { mode: "widget", username, icon };
-      liveUrlOut.value = `${BASE_HOST}/live-follow.html?data=${encodeURIComponent(encodeSP72(liveData))}`;
+        ? { view: "live", mode: "icon", iconStyle, icon }
+        : { view: "live", mode: "widget", username, icon };
+      liveUrlOut.value = `${EMBED_URL}?data=${encodeURIComponent(encodeSP72(liveData))}`;
 
       // 2. MP4 Generator payload (username, verified, icon + mode)
       const followData = mode === "icon"
-        ? { mode: "icon", iconStyle, icon }
-        : { mode: "widget", username, verified, icon };
-      followUrlOut.value = `${BASE_HOST}/follow.html?data=${encodeURIComponent(encodeSP72(followData))}`;
+        ? { view: "mp4", mode: "icon", iconStyle, icon }
+        : { view: "mp4", mode: "widget", username, verified, icon };
+      followUrlOut.value = `${EMBED_URL}?data=${encodeURIComponent(encodeSP72(followData))}`;
     }
 
     modeSelect.addEventListener("change", syncModeUI);
@@ -406,7 +441,7 @@
     // --- Shared Easing & Timeline ---
     let animStart = 0;
     let rafId = null;
-    const TOTAL_DURATION = 4200; // ms
+    const TOTAL_DURATION = 4200;
 
     function easeOutBack(x) {
       const c1 = 1.70158;
@@ -433,7 +468,6 @@
         ? 1 - Math.sin(((elapsed - 1400) / 250) * Math.PI) * 0.16
         : 1;
 
-      // Badge pop-out after click in Icon Follow mode
       const badgeDisappear = elapsed > 1650 ? Math.min(1, (elapsed - 1650) / 260) : 0;
       const badgeScale = badgeDisappear > 0 ? Math.max(0, 1 - easeInOutCubic(badgeDisappear)) : clickBounce;
 
@@ -454,7 +488,6 @@
       ctx.scale(scale, scale);
       ctx.translate(-cx, -cy);
 
-      // Subtle LIVE pulse ring
       if (isLive) {
         const pulse = (elapsed % 1400) / 1400;
         ctx.save();
@@ -466,7 +499,6 @@
         ctx.restore();
       }
 
-      // Avatar circle clip
       ctx.save();
       ctx.beginPath();
       ctx.arc(cx, cy, radius, 0, Math.PI * 2);
@@ -481,7 +513,6 @@
       }
       ctx.restore();
 
-      // LIVE outer pink border ring (#ea4379)
       if (isLive) {
         ctx.strokeStyle = "#ea4379";
         ctx.lineWidth = 5.5;
@@ -490,7 +521,6 @@
         ctx.stroke();
       }
 
-      // Bottom overlapping Follow '+' / Check circle badge
       const badgeR = 26;
       const bx = cx;
       const by = cy + radius - 2;
@@ -506,7 +536,6 @@
         ctx.fill();
 
         if (clicked) {
-          // Pink checkmark on white circle during click confirmation
           ctx.strokeStyle = "#ea4379";
           ctx.lineWidth = 4;
           ctx.lineCap = "round";
@@ -517,7 +546,6 @@
           ctx.lineTo(10, -7);
           ctx.stroke();
         } else {
-          // Crisp white '+' icon
           ctx.strokeStyle = "#ffffff";
           ctx.lineWidth = 3.8;
           ctx.lineCap = "round";
@@ -548,18 +576,208 @@
       const cardX = (canvas.width - cardW) / 2;
       const cardY = (canvas.height - cardH) / 2;
 
-      // TikTok dual-offset glow
       ctx.fillStyle = "rgba(37, 244, 238, 0.35)";
       roundRect(ctx, cardX - 4, cardY - 3, cardW, cardH, 62, true);
       ctx.fillStyle = "rgba(254, 44, 85, 0.35)";
       roundRect(ctx, cardX + 4, cardY + 3, cardW, cardH, 62, true);
 
-      // Main dark pill card
       ctx.fillStyle = "#0e121b";
       roundRect(ctx, cardX, cardY, cardW, cardH, 62, true);
       ctx.strokeStyle = "rgba(255,255,255,0.12)";
       ctx.lineWidth = 2;
       roundRect(ctx, cardX, cardY, cardW, cardH, 62, false);
 
-      // Avatar circle
       const avR = 42;
+      const avX = cardX + 64;
+      const avY = cardY + cardH / 2;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(avX, avY, avR, 0, Math.PI * 2);
+      ctx.closePath();
+      ctx.clip();
+      if (avatarLoaded) {
+        ctx.drawImage(avatarImg, avX - avR, avY - avR, avR * 2, avR * 2);
+      } else {
+        ctx.fillStyle = "#1e1e1e";
+        ctx.fillRect(avX - avR, avY - avR, avR * 2, avR * 2);
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = "#25f4ee";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(avX, avY, avR + 2, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const name = usernameEl.value.trim() || "@skunkplatform";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 26px system-ui, -apple-system, sans-serif";
+      ctx.textBaseline = "middle";
+      const textX = avX + avR + 22;
+      const textY = avY - 12;
+      ctx.fillText(name, textX, textY);
+
+      if (verifiedEl.checked) {
+        const textWidth = ctx.measureText(name).width;
+        const bx = textX + textWidth + 14;
+        const by = textY;
+        ctx.fillStyle = "#20d5ec";
+        ctx.beginPath();
+        ctx.arc(bx, by, 11, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(bx - 5, by);
+        ctx.lineTo(bx - 1.5, by + 4);
+        ctx.lineTo(bx + 5.5, by - 4);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "500 17px system-ui, -apple-system, sans-serif";
+      ctx.fillText(clicked ? "Thanks for following!" : "Follow on TikTok", textX, avY + 18);
+
+      const btnW = 148;
+      const btnH = 48;
+      const btnX = cardX + cardW - btnW - 28;
+      const btnY = cardY + (cardH - btnH) / 2;
+
+      ctx.save();
+      ctx.translate(btnX + btnW / 2, btnY + btnH / 2);
+      ctx.scale(clickBounce, clickBounce);
+      ctx.translate(-(btnX + btnW / 2), -(btnY + btnH / 2));
+
+      ctx.fillStyle = clicked ? "#252b3b" : "#fe2c55";
+      roundRect(ctx, btnX, btnY, btnW, btnH, 24, true);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 18px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(clicked ? "Following" : "Follow", btnX + btnW / 2, btnY + btnH / 2 + 1);
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    function drawFrame(elapsed) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (modeSelect.value === "icon") {
+        drawIconFollowFrame(elapsed);
+      } else {
+        drawWidgetFrame(elapsed);
+      }
+    }
+
+    function roundRect(ctx, x, y, w, h, r, fill) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+      if (fill) ctx.fill();
+      else ctx.stroke();
+    }
+
+    function startAnimation(onComplete) {
+      if (rafId) cancelAnimationFrame(rafId);
+      animStart = performance.now();
+
+      function loop(now) {
+        const elapsed = now - animStart;
+        drawFrame(Math.min(elapsed, TOTAL_DURATION));
+        if (elapsed < TOTAL_DURATION) {
+          rafId = requestAnimationFrame(loop);
+        } else if (typeof onComplete === "function") {
+          onComplete();
+        }
+      }
+      rafId = requestAnimationFrame(loop);
+    }
+
+    // --- MP4 / Video Base64 Exporter ---
+    document.getElementById("btnRenderB64").addEventListener("click", () => {
+      const btn = document.getElementById("btnRenderB64");
+      btn.disabled = true;
+      btn.textContent = "Rendering...";
+      b64Out.value = "Recording animation frames...";
+
+      const stream = canvas.captureStream(60);
+      const mimeType = MediaRecorder.isTypeSupported("video/mp4")
+        ? "video/mp4"
+        : "video/webm;codecs=vp9";
+
+      const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 4_000_000 });
+      const chunks = [];
+
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) chunks.push(e.data);
+      };
+
+      recorder.onstop = () => {
+        const blob = new Blob(chunks, { type: mimeType });
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const base64String = reader.result.split(",")[1];
+          b64Out.value = base64String;
+
+          if (lastVideoBlobUrl) URL.revokeObjectURL(lastVideoBlobUrl);
+          lastVideoBlobUrl = URL.createObjectURL(blob);
+          btnDownload.disabled = false;
+          btnDownload.onclick = () => {
+            const a = document.createElement("a");
+            a.href = lastVideoBlobUrl;
+            const suffix = modeSelect.value === "icon" ? `icon-${iconStyleSelect.value}` : "widget";
+            a.download = `tiktok-follow-${suffix}-${Date.now()}.${mimeType.includes("mp4") ? "mp4" : "webm"}`;
+            a.click();
+          };
+
+          btn.disabled = false;
+          btn.textContent = "Generate MP4 (Base64)";
+        };
+        reader.readAsDataURL(blob);
+      };
+
+      recorder.start();
+      startAnimation(() => {
+        setTimeout(() => recorder.stop(), 120);
+      });
+    });
+
+    document.getElementById("btnReplay").addEventListener("click", () => startAnimation());
+
+    // Init & ?data= SP72 embed detection
+    window.addEventListener("load", () => {
+      const rawData = new URLSearchParams(location.search).get("data");
+      if (rawData) {
+        isEmbedView = true;
+        document.body.classList.add("embed-mode");
+        embedStage.appendChild(canvas);
+
+        try {
+          const parsed = JSON.parse(decodeSP72(rawData));
+          if (parsed.mode) modeSelect.value = parsed.mode;
+          if (parsed.iconStyle) iconStyleSelect.value = parsed.iconStyle;
+          if (parsed.username) usernameEl.value = parsed.username;
+          if (typeof parsed.verified === "boolean") verifiedEl.checked = parsed.verified;
+          if (parsed.icon) iconUrlEl.value = parsed.icon;
+        } catch (err) {
+          console.error("Failed to decode SP72 data:", err);
+        }
+
+        applyCanvasSize();
+        loadAvatar(iconUrlEl.value.trim() || DEFAULT_AVATAR);
+        startAnimation();
+        return;
+      }
+
+      loadAvatar(DEFAULT_AVATAR);
+      syncModeUI();
+    });
+  </script>
+</body>
+</html>
